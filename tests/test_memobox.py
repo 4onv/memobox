@@ -775,17 +775,18 @@ def test_curate_merge_preserves_distinct_titles_for_same_artifact_uri(
 ) -> None:
     store = JsonMemoBoxStore(tmp_path / "project")
     for number, title in [(1, "Note A"), (2, "Note B")]:
-        artifact = Artifact(kind="file", uri="note.md", title=title)
+        artifact = Artifact(kind="file", uri="file:note.md", title=title)
         store.add_mail(make_mail(number, artifacts=[artifact]))
 
     assert main([
         "--store", str(store.root), "curate", "merge", *ids, "--no-archive-sources",
-        "--subject", "Combined", "--summary", "Notes for the same file",
+        "--subject", "Combined", "--summary", "Notes for the same file", "--json",
     ]) == 0
-    merged = JsonMemoBoxStore(store.root).open_mail(capsys.readouterr().out.strip())
-    assert [(a.kind, a.uri, a.title) for a in merged.artifacts] == [
-        ("file", "note.md", title) for title in titles
-    ]
+    merged_id = json.loads(capsys.readouterr().out)["merged_id"]
+    expected = [("file", "file:note.md", title) for title in titles]
+    for reader in (store, JsonMemoBoxStore(store.root)):
+        artifacts = reader.open_mail(merged_id).artifacts
+        assert [(a.kind, a.uri, a.title) for a in artifacts] == expected
 
 
 @pytest.mark.parametrize(
