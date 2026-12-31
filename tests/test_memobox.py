@@ -763,6 +763,32 @@ def test_curate_merge_deduplicates_repeated_ids(tmp_path: Path, capsys: pytest.C
 
 
 @pytest.mark.parametrize(
+    ("ids", "titles"),
+    [
+        (["task-1", "task-2", "task-1"], ["Note A", "Note B"]),
+        (["task-2", "task-1", "task-2"], ["Note B", "Note A"]),
+        (["task-1", "task-1"], ["Note A"]),
+    ],
+)
+def test_curate_merge_preserves_distinct_titles_for_same_artifact_uri(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], ids: list[str], titles: list[str]
+) -> None:
+    store = JsonMemoBoxStore(tmp_path / "project")
+    for number, title in [(1, "Note A"), (2, "Note B")]:
+        artifact = Artifact(kind="file", uri="note.md", title=title)
+        store.add_mail(make_mail(number, artifacts=[artifact]))
+
+    assert main([
+        "--store", str(store.root), "curate", "merge", *ids, "--no-archive-sources",
+        "--subject", "Combined", "--summary", "Notes for the same file",
+    ]) == 0
+    merged = JsonMemoBoxStore(store.root).open_mail(capsys.readouterr().out.strip())
+    assert [(a.kind, a.uri, a.title) for a in merged.artifacts] == [
+        ("file", "note.md", title) for title in titles
+    ]
+
+
+@pytest.mark.parametrize(
     "ids",
     [
         ["task-1", "task-2", "task-3"],
